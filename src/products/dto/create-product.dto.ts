@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsPositive, Min, IsOptional, IsNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsPositive, Min, IsOptional, IsInt } from 'class-validator';
 
 export class CreateProductDto {
     @IsString()
@@ -21,4 +21,8 @@ export class CreateProductDto {
     @IsOptional()
     @IsString()
     readonly description?: string;
+
+    @IsInt()
+    @IsPositive()
+    readonly createdBy: number;
 }

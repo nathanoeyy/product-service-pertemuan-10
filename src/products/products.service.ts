@@ -1,8 +1,13 @@
-import { Injectable, NotAcceptableException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductResponseDto } from './dto/product-response.dto';
 import { plainToInstance } from 'class-transformer';
+import { UserClientService } from '../user-client/user-client.service';
 
 export interface Product {
   id: number;
@@ -11,6 +16,7 @@ export interface Product {
   price: number;
   stock: number;
   description?: string;
+  createBy: number;
   createdAt: Date;
 }
 
@@ -24,50 +30,76 @@ export class ProductsService {
       price: 15000000,
       stock: 10,
       description: 'Laptop Gaming',
+      createBy: 1,
       createdAt: new Date(),
     },
   ];
   private nextId = 2;
 
+  constructor(private readonly userClientService: UserClientService) {}
+
   async findAll(): Promise<ProductResponseDto[]> {
-    return this.products.map(p =>
-      plainToInstance(ProductResponseDto, p, { excludeExtraneousValues: true})
+    return this.products.map((p) =>
+      plainToInstance(ProductResponseDto, p, { excludeExtraneousValues: true }),
     );
   }
 
   async findOne(id: number): Promise<ProductResponseDto> {
-    const product = this.products.find(p => p.id === id);
+    const product = this.products.find((p) => p.id === id);
     if (!product) {
-      throw new NotFoundException('Produk dengan ID ${id} tidak ditemukan');
+      throw new NotFoundException(`Produk dengan ID ${id} tidak ditemukan`);
     }
-    return plainToInstance(ProductResponseDto, product, { excludeExtraneousValues: true});
+    return plainToInstance(ProductResponseDto, product, {
+      excludeExtraneousValues: true,
+    });
   }
 
   async create(createProductDto: CreateProductDto): Promise<ProductResponseDto> {
+    // Validasi user via User Service
+    const userExists = await (
+      this.userClientService as unknown as {
+        validateUserExists(userId: number): Promise<boolean>;
+      }
+    ).validateUserExists(createProductDto.createdBy);
+
+    if (!userExists) {
+      throw new BadRequestException(
+        `User dengan ID ${createProductDto.createdBy} tidak ditemukan`,
+      );
+    }
+
+    const { createdBy, ...productData } = createProductDto;
     const product: Product = {
       id: this.nextId++,
-      ...createProductDto,
+      ...productData,
+      createBy: createdBy,
       createdAt: new Date(),
     };
+
     this.products.push(product);
-    return plainToInstance(ProductResponseDto, product, { excludeExtraneousValues: true});
+    return plainToInstance(ProductResponseDto, product, {
+      excludeExtraneousValues: true,
+    });
   }
 
-  async update(id: number, updateProductDto: UpdateProductDto): Promise<ProductResponseDto> {
-    const index = this.products.findIndex(p => p.id === id);
+  async update(
+    id: number,
+    updateProductDto: UpdateProductDto,
+  ): Promise<ProductResponseDto> {
+    const index = this.products.findIndex((p) => p.id === id);
     if (index === -1) {
-      throw new NotFoundException('Produk dengan IID ${id} tidak ditemukan');
+      throw new NotFoundException(`Produk dengan ID ${id} tidak ditemukan`);
     }
-    this.products[index] = {...this.products[index],...updateProductDto};
+    this.products[index] = { ...this.products[index], ...updateProductDto };
     return plainToInstance(ProductResponseDto, this.products[index], {
-      excludeExtraneousValues: true
+      excludeExtraneousValues: true,
     });
   }
 
   async remove(id: number): Promise<void> {
-    const index = this.products.findIndex(p => p.id === id);
+    const index = this.products.findIndex((p) => p.id === id);
     if (index === -1) {
-      throw new NotFoundException('Produk dengan ID ${id} tidak ditemukan');
+      throw new NotFoundException(`Produk dengan ID ${id} tidak ditemukan`);
     }
     this.products.splice(index, 1);
   }
